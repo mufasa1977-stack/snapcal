@@ -33,3 +33,9 @@ static/audition/
 OUTREACH_EMAILS_*.md
 _backup_*/
 promo/work/
+
+# 2026-12-05: keep the PUBLIC repo to app files only. The daily auto-sync was sweeping in unposted promo
+# video (photo rights not settled) and gate logs. They stay on disk, out of git.
+promo/
+_gate_*.log
+gate_run*.log

@@ -153,7 +153,49 @@ def ensure_server():
     return proc
 
 
+def paid_status_checks():
+    """2026-12-05: the server must not believe a bare X-Premium header. Offline: imports app.py and drives
+       _req_is_premium / _verified_premium with a fake RevenueCat answer (no network, no key needed)."""
+    try:
+        import importlib
+        sys.path.insert(0, HERE)
+        appmod = importlib.import_module("app")
+    except Exception as e:
+        check("paid-status: app.py imports for the offline check", False, repr(e)[:120])
+        return
+    hdr = {"X-Premium": "1", "X-Device-Id": "gate-dev-1"}
+    saved_key = appmod.RC_SECRET_KEY
+    try:
+        appmod._rc_cache.clear()
+        appmod.RC_SECRET_KEY = ""
+        with appmod.app.test_request_context("/", headers=hdr):
+            check("paid-status: forged X-Premium header is refused when no RevenueCat key is set",
+                  appmod._req_is_premium() is False)
+        appmod.RC_SECRET_KEY = "sk_gate_fake"
+        check("paid-status: RevenueCat says NOT entitled -> not premium",
+              appmod._verified_premium("gate-dev-2", fetch=lambda u: False) is False)
+        check("paid-status: RevenueCat says entitled -> premium",
+              appmod._verified_premium("gate-dev-3", fetch=lambda u: True) is True)
+        appmod._rc_cache["gate-dev-3"] = (True, 0, time.time())      # expire the cache entry, keep 'confirmed recently'
+        check("paid-status: RevenueCat unreachable keeps a payer confirmed in the last 24 h",
+              appmod._verified_premium("gate-dev-3", fetch=lambda u: None) is True)
+        check("paid-status: RevenueCat unreachable never grants premium to an unconfirmed device",
+              appmod._verified_premium("gate-dev-4", fetch=lambda u: None) is False)
+        check("paid-status: the shared/no-id device is never premium",
+              appmod._verified_premium("_shared", fetch=lambda u: True) is False)
+        with appmod.app.test_request_context("/", headers={"X-Device-Id": "gate-dev-3"}):
+            check("paid-status: no X-Premium header -> not premium (no RevenueCat call)",
+                  appmod._req_is_premium() is False)
+        src = open(os.path.join(HERE, "billing.src.js"), encoding="utf-8").read()
+        check("paid-status: native billing configures RevenueCat with the device id (server can verify the same id)",
+              "appUserID" in src and "snapcal_device" in src)
+    finally:
+        appmod.RC_SECRET_KEY = saved_key
+        appmod._rc_cache.clear()
+
+
 def main():
+    paid_status_checks()
     # ---- COACH PERSONA CONTRACT (source-level, offline — runs FIRST so it reports even if the server
     #      is down). The 2026-07-19 sycophancy fix replaced adjectival tone clauses with STRUCTURAL
     #      contracts in /api/chat (coaching craft was 52/100; "be honest with me" failed 3/3). That fix

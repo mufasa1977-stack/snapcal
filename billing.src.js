@@ -18,7 +18,11 @@ async function init() {
   if (!isNative) return false;                 // web preview — nothing to configure
   await Purchases.setLogLevel({ level: LOG_LEVEL.WARN });
   const apiKey = Capacitor.getPlatform() === "ios" ? RC_APIKEY_IOS : RC_APIKEY_ANDROID;
-  await Purchases.configure({ apiKey });        // anonymous user; ties to device until login
+  // Use the app's own per-install id as the RevenueCat user id, so the server can verify paid status for the
+  // SAME id it sees in X-Device-Id (app.py _verified_premium). Without this the server cannot confirm a purchase.
+  let appUserID;
+  try { appUserID = localStorage.getItem("snapcal_device") || undefined; } catch (e) {}
+  await Purchases.configure(appUserID ? { apiKey, appUserID } : { apiKey });
   return true;
 }
 

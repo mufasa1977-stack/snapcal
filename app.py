@@ -668,11 +668,64 @@ FREE_CHATS_DAY = 5   # Coach Cal chats/day on free (Gemini chat — billed)
 CLOSED_TESTING = (os.environ.get("SNAPCAL_CLOSED_TESTING", "1").strip() != "0")
 
 
+# --- Server-side paid-status check (2026-12-05). The X-Premium header is only a CLAIM: anyone can send it
+# (and the web preview's ?premium=1 link sets it for free). The server now believes it only after RevenueCat
+# confirms an active entitlement for this device id. No secret key configured = nobody is premium (fail
+# closed), so turning closed testing off can never hand out unlimited billed AI calls to a forged header.
+# Needs env REVENUECAT_SECRET_KEY (RevenueCat -> Project -> API keys -> secret key, starts sk_) and the
+# native build configuring Purchases with appUserID = the same device id (billing.src.js does this).
+RC_SECRET_KEY = os.environ.get("REVENUECAT_SECRET_KEY", "").strip()
+RC_ENTITLEMENT_ID = os.environ.get("REVENUECAT_ENTITLEMENT_ID", "premium").strip() or "premium"
+_RC_TTL_YES_S = 600        # re-ask RevenueCat every 10 min for a confirmed payer
+_RC_TTL_NO_S = 60          # a just-purchased user is recognised within a minute
+_RC_STALE_OK_S = 86400     # RevenueCat unreachable: keep a payer confirmed in the last 24 h (never punish an outage on them)
+_rc_cache = {}             # uid -> (is_premium, checked_at, last_confirmed_at)
+
+
+def _rc_fetch_entitled(uid):
+    """Ask RevenueCat whether `uid` holds the active entitlement. True / False, or None when it cannot be read."""
+    try:
+        req = urllib.request.Request(
+            "https://api.revenuecat.com/v1/subscribers/" + urllib.parse.quote(uid, safe=""),
+            headers={"Authorization": "Bearer " + RC_SECRET_KEY, "Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=4) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        ent = (((data.get("subscriber") or {}).get("entitlements") or {}).get(RC_ENTITLEMENT_ID))
+        if not ent:
+            return False
+        exp = ent.get("expires_date")
+        if exp is None:                      # lifetime / non-expiring grant
+            return True
+        return datetime.fromisoformat(exp.replace("Z", "+00:00")).timestamp() > time.time()
+    except Exception:
+        return None
+
+
+def _verified_premium(uid, fetch=None):
+    """Server-verified paid status for one device id, cached. `fetch` is injectable for the gate's self-test."""
+    if not uid or uid == "_shared" or not RC_SECRET_KEY:
+        return False
+    now = time.time()
+    hit = _rc_cache.get(uid)
+    if hit and (now - hit[1]) < (_RC_TTL_YES_S if hit[0] else _RC_TTL_NO_S):
+        return hit[0]
+    ans = (fetch or _rc_fetch_entitled)(uid)
+    last_ok = hit[2] if hit else 0
+    if ans is None:                          # blind, not "no": fall back to the last confirmed answer
+        return bool(last_ok and (now - last_ok) < _RC_STALE_OK_S)
+    _rc_cache[uid] = (ans, now, now if ans else 0)
+    if len(_rc_cache) > 5000:                # bound memory on the small host
+        for k in sorted(_rc_cache, key=lambda k: _rc_cache[k][1])[:1000]:
+            _rc_cache.pop(k, None)
+    return ans
+
+
 def _req_is_premium():
-    """The client sends X-Premium:1 when the user is Premium (entitlement check is client/RevenueCat-side for
-       now). Premium bypasses the daily caps. Once IAP is live this can be upgraded to a server-side RevenueCat
-       entitlement verification; until then this caps the dominant cost risk: heavy FREE usage."""
-    return (request.headers.get("X-Premium") or "").strip() == "1"
+    """Premium bypasses the daily caps. The client's X-Premium:1 header only triggers the check; the answer
+       comes from RevenueCat (see _verified_premium). A forged or preview header is never enough."""
+    if (request.headers.get("X-Premium") or "").strip() != "1":
+        return False
+    return _verified_premium(_uid())
 
 
 def _cap_over(kind, limit):
