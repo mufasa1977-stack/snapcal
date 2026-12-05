@@ -1,1 +1,1 @@
-{"last_seen": 1}
+{"last_seen": 1, "acked": {"1": {"why": "watcher self-test row (end-to-end delivery proof, build 96983a4) - not a tester bug", "ts": 1789116537}}}
