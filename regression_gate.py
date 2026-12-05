@@ -1640,6 +1640,13 @@ def main():
             next();                        // perms -> reveal
             var calEl = ov.querySelector('.qz-plan-cal');
             var revealHasCal = !!calEl && /\\d/.test(calEl.textContent) && calEl.textContent.indexOf('Cal') >= 0;
+            /* 2026-12-04: "your day, mapped" on the reveal - 5 rows, exactly 1 coach check-in, meal Cal sums to the plan */
+            var dm = ov.querySelector('#qzDayMap');
+            var dmRows = dm ? dm.querySelectorAll('.qz-dm-row').length : 0;
+            var dmCoach = dm ? dm.querySelectorAll('.qz-dm-coach').length : 0;
+            var dmSum = 0; if (dm) dm.querySelectorAll('.qz-dm-c').forEach(function(c){ dmSum += parseInt(c.firstChild.textContent.replace(/[^0-9]/g, ''), 10) || 0; });
+            var dmPlan = calEl ? (parseInt(calEl.firstChild.textContent.replace(/[^0-9]/g, ''), 10) || 0) : 0;
+            var dmBtnAfter = dm ? !!(dm.compareDocumentPosition(ov.querySelector('#qzNext')) & 4) : false;
             next();                        // reveal -> paywall
             var pwHtml = ov.innerHTML;
             var hasPlans = ov.querySelectorAll('.pw-plan:not(.qz-opt)').length === 2;
@@ -1652,11 +1659,15 @@ def main():
                      hasPlans: hasPlans, hasDevSkip: hasDevSkip, flagBefore: flagBefore, flagAfter: flagAfter,
                      hiddenAfter: hiddenAfter, dailyCal: (typeof profile !== 'undefined' ? profile.daily_calories : 0),
                      intensitySaved: localStorage.getItem('snapcal_coach_intensity'),
-                     tsStepShown: tsStepShown, tsZoomApplied: tsZoomApplied, tsZoomReset: tsZoomReset };
+                     tsStepShown: tsStepShown, tsZoomApplied: tsZoomApplied, tsZoomReset: tsZoomReset,
+                     dmRows: dmRows, dmCoach: dmCoach, dmSum: dmSum, dmPlan: dmPlan, dmBtnAfter: dmBtnAfter };
         }""")
         check("quiz onboarding: fresh device shows the confessional quiz + reaches the plan reveal with a real computed calorie target",
               qz["introVisible"] and qz["sawWeightGoal"] and qz["revealHasCal"] and qz["dailyCal"] and int(qz["dailyCal"]) > 0,
               "intro=%s sawWeightGoal=%s revealHasCal=%s dailyCal=%s" % (qz["introVisible"], qz["sawWeightGoal"], qz["revealHasCal"], qz["dailyCal"]))
+        check("quiz onboarding: plan reveal shows 'your day, mapped' (5 rows, 1 Coach Cal check-in, meal calories sum to the plan, CTA still follows it)",
+              qz["dmRows"] == 5 and qz["dmCoach"] == 1 and qz["dmPlan"] > 0 and qz["dmSum"] == qz["dmPlan"] and qz["dmBtnAfter"],
+              "rows=%s coach=%s sum=%s plan=%s ctaAfter=%s" % (qz["dmRows"], qz["dmCoach"], qz["dmSum"], qz["dmPlan"], qz["dmBtnAfter"]))
         check("quiz onboarding: coaching-intensity answer persists to localStorage for /api/chat to pick up",
               qz["intensitySaved"] == "soft", "intensitySaved=%s" % qz["intensitySaved"])
         check("quiz onboarding: TEXT-SIZE step shows (senior a11y discoverability); tapping 'Larger' zooms the app instantly, 'Normal' resets",

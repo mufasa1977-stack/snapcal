@@ -12,8 +12,15 @@ Three delivery layers, each independent:
 
 Usage: python feedback_watch.py            poll + notify + append open loops
        python feedback_watch.py --quiet    poll only; print new/open reports (for SessionStart)
+       python feedback_watch.py --ack <id> --why "<what was done>"
+                                          DRAIN (attached 2026-09-11): record LOCALLY that report <id>
+                                          was actioned; it leaves the un-actioned list. The server has
+                                          no status-flip endpoint and adding one is a deploy, so the
+                                          ack lives in _feedback_seen.json {"acked": {id: {why, ts}}}.
+DRAIN: python feedback_watch.py --ack <id> --why "<what was done>"
 """
 import json
+import time
 import sys
 import urllib.parse
 import urllib.request
@@ -62,7 +69,32 @@ def telegram_local(text):
         return False
 
 
+def _load_state():
+    try:
+        return json.loads(STATE.read_text())
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def ack(report_id, why):
+    """DRAIN: mark one report actioned locally. Never touches the server."""
+    st = _load_state()
+    acked = st.setdefault("acked", {})
+    acked[str(report_id)] = {"why": why, "ts": int(time.time())}
+    STATE.write_text(json.dumps(st))
+    print("[feedback-watch] acked #%s: %s" % (report_id, why))
+
+
 def main():
+    if "--ack" in sys.argv:
+        i = sys.argv.index("--ack")
+        rid = sys.argv[i + 1] if i + 1 < len(sys.argv) else None
+        why = sys.argv[sys.argv.index("--why") + 1] if "--why" in sys.argv and sys.argv.index("--why") + 1 < len(sys.argv) else ""
+        if not rid or not why:
+            print("[feedback-watch] --ack <id> --why \"<what was done>\" (both required: an ack with no reason is a skim)")
+            sys.exit(2)
+        ack(rid, why)
+        return
     rows = fetch_queue()
     if rows is None:
         sys.exit(0 if QUIET else 1)   # a dead network must never block a session start
@@ -72,7 +104,9 @@ def main():
     except Exception:  # noqa: BLE001
         pass
     new = [r for r in rows if r["id"] > last_seen]
-    open_reports = [r for r in rows if r.get("status") == "new"]
+    acked = _load_state().get("acked", {})
+    open_reports = [r for r in rows if r.get("status") == "new" and str(r["id"]) not in acked]
+    new = [r for r in new if str(r["id"]) not in acked]
 
     if QUIET:
         if new or open_reports:
@@ -106,7 +140,8 @@ def main():
     sent = telegram_local("SnapCal tester feedback (%d new, local watcher):\n%s" %
                           (len(new), "\n".join(lines)[:3500]))
     print("[feedback-watch] local telegram: %s" % ("sent" if sent else "unavailable"))
-    STATE.write_text(json.dumps({"last_seen": max(r["id"] for r in rows)}))
+    st = _load_state(); st["last_seen"] = max(r["id"] for r in rows)
+    STATE.write_text(json.dumps(st))
 
 
 if __name__ == "__main__":

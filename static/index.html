@@ -777,6 +777,17 @@
   .qz-dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
   .qz-coach-line{display:flex;align-items:center;gap:10px;background:var(--soft);border-radius:14px;padding:13px 14px;font-size:13.5px;color:var(--ink);line-height:1.4;margin-bottom:18px}
   .qz-cal-ic{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  /* 2026-12-04 additive: "your day, mapped" on the plan reveal (session-1 aha, computed locally, no API call) */
+  .qz-daymap{background:var(--card);border-radius:16px;padding:14px 14px 6px;box-shadow:var(--shadow);margin-bottom:16px}
+  .qz-dm-h{font-size:13px;font-weight:800;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}
+  .qz-dm-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+  .qz-dm-row:first-of-type{border-top:none}
+  .qz-dm-t{flex:none;width:62px;font-size:12.5px;font-weight:700;color:var(--ink3)}
+  .qz-dm-m{flex:1;min-width:0;font-size:14px;font-weight:700;color:var(--ink);line-height:1.3}
+  .qz-dm-m em{display:block;font-style:normal;font-size:12px;font-weight:600;color:var(--ink3)}
+  .qz-dm-c{flex:none;font-size:13px;font-weight:800;color:var(--ink2);text-align:right}
+  .qz-dm-c em{display:block;font-style:normal;font-size:11.5px;font-weight:600;color:var(--ink3)}
+  .qz-dm-coach .qz-dm-m::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#3B82F6;margin-right:6px;vertical-align:1px}
   .cd-dir-btn{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin:12px 0 2px;border:none;background:var(--brand);color:#fff;font-weight:800;font-size:15px;border-radius:13px;padding:13px;text-decoration:none;box-sizing:border-box}
   .cd-dir-btn:active{opacity:.85}
   .scan-x{position:absolute;top:10px;right:10px;width:34px;height:34px;border:none;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:22px;line-height:34px;text-align:center;cursor:pointer;z-index:6;padding:0;font-family:inherit;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);box-shadow:0 2px 8px rgba(0,0,0,.2)}
@@ -4754,6 +4765,60 @@ function _qzApplyAndCalc(){
   }
   try { calcTargets(); } catch(e){}
 }
+/* 2026-12-04 additive: "YOUR DAY, MAPPED" — the session-1 aha. Health apps earn most in the first two
+   weeks, so the new user sees a concrete day built from THEIR answers before the paywall, not just
+   four numbers. Pure local math on the targets calcTargets() already produced (no API call, no cost).
+   It is a suggested split of the same daily total, never a new claim. Flip QZ_DAYMAP_ENABLED=false to
+   return the reveal to exactly what it was. */
+var QZ_DAYMAP_ENABLED = true;
+var QZ_DM_COACH = {
+  late_night: { m: 20 * 60 + 45, n: "Before the kitchen calls, a plan for the evening" },
+  travel:     { m: 11 * 60 + 45, n: "Eating out? I'll pick the best order near you" },
+  stress:     { m: 15 * 60,      n: "A quick reset before stress picks the snack" },
+  time:       { m: 7 * 60,       n: "Your whole day planned in ten seconds" }
+};
+function _qzDmTime(min){
+  var h = Math.floor(min / 60), m = min % 60, ap = h >= 12 ? "pm" : "am", h12 = h % 12 || 12;
+  return h12 + ":" + (m < 10 ? "0" : "") + m + " " + ap;
+}
+function _qzDayMapRows(cal, pro, a){
+  a = a || {};
+  var meals = [
+    { m: 7 * 60 + 30,  t: "Breakfast", n: "", f: 0.25 },
+    { m: 12 * 60 + 30, t: "Lunch",     n: "", f: 0.30 },
+    { m: 15 * 60 + 30, t: "Snack",     n: "", f: 0.10 },
+    { m: 18 * 60 + 30, t: "Dinner",    n: "", f: 0.35 }
+  ];
+  if (a.habits === "skip_binge") meals[0].n = "Eat early so the afternoon doesn't catch up";
+  if (a.habits === "graze") meals[2].n = "One planned snack instead of all-day bites";
+  if (a.habits === "eat_out") meals[1].n = "Eating out works, scan it or ask me";
+  var rows = [], calLeft = cal, proLeft = pro;
+  meals.forEach(function(x, i){
+    var last = i === meals.length - 1;
+    var c = last ? calLeft : Math.round(cal * x.f / 10) * 10;
+    var p = last ? proLeft : Math.round(pro * x.f);
+    calLeft -= c; proLeft -= p;
+    rows.push({ m: x.m, t: x.t, n: x.n, cal: c, pro: p, coach: false });
+  });
+  var ck = QZ_DM_COACH[a.derail] || { m: 12 * 60, n: "A midday check-in to keep you on track" };
+  rows.push({ m: ck.m, t: "Coach Cal check-in", n: ck.n, cal: 0, pro: 0, coach: true });
+  rows.sort(function(x, y){ return x.m - y.m; });
+  return rows;
+}
+function _qzDayMapHtml(cal, pro){
+  if (!QZ_DAYMAP_ENABLED || !(cal > 0)) return "";
+  try {
+    var rows = _qzDayMapRows(cal, pro, _qz.a);
+    return '<div class="qz-daymap" id="qzDayMap"><div class="qz-dm-h">Your day, mapped</div>' +
+      rows.map(function(r){
+        return '<div class="qz-dm-row' + (r.coach ? ' qz-dm-coach' : '') + '">' +
+          '<span class="qz-dm-t">' + _qzDmTime(r.m) + '</span>' +
+          '<span class="qz-dm-m">' + esc(r.t) + (r.n ? '<em>' + esc(r.n) + '</em>' : '') + '</span>' +
+          (r.coach ? '' : '<span class="qz-dm-c">' + fmtNum(r.cal) + ' Cal<em>' + r.pro + 'g protein</em></span>') +
+        '</div>';
+      }).join("") + '</div>';
+  } catch(e){ return ""; }
+}
 function _qzRevealBody(){
   var cal = int($("#pCal") ? $("#pCal").value : 0), pro = int($("#pPro") ? $("#pPro").value : 0),
       carb = int($("#pCarb") ? $("#pCarb").value : 0), fat = int($("#pFat") ? $("#pFat").value : 0);
@@ -4768,6 +4833,7 @@ function _qzRevealBody(){
         '<div class="qz-macro"><span class="qz-dot" style="background:#5B8DEF"></span>' + fat + 'g <em>fat</em></div>' +
       '</div>' +
     '</div>' +
+    _qzDayMapHtml(cal, pro) +
     '<div class="qz-coach-line"><span class="qz-cal-ic" style="background:linear-gradient(135deg,#60A5FA,#2563EB)">' + QZ_COACH_SVG + '</span>' +
       '<span>Coach Cal here — since ' + esc(derailTxt) + ' is your thing, I\'ll check in right when it matters most.</span></div>' +
     '<button class="btn btn-dark" id="qzNext" type="button">See what\'s unlocked</button>'

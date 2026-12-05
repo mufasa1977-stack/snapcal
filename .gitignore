@@ -28,3 +28,8 @@ data/foodimg_cache.json
 usda_key.txt
 .secrets/
 static/audition/
+
+# 2026-12-05: never publish contact lists or scratch work (this repository is PUBLIC)
+OUTREACH_EMAILS_*.md
+_backup_*/
+promo/work/
