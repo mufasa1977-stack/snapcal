@@ -30,6 +30,7 @@
     --ink3:#585E4C;
     --line:#ECE4D4;
     --brand:#1E8C63;
+    --brand-ink:#17734F; /* 12-06: text and button surfaces, WCAG AA 5.8:1 with white; --brand stays for the ring */
     --accent:var(--brand);
     --soft:#F4EFE6;
     --track:#ECE5D6;
@@ -58,6 +59,7 @@
     --ink3:#9AA39C;
     --line:#323A36;
     --brand:#6E8870;
+    --brand-ink:#6E8870;
     --soft:#20251F;
     --track:#2C322E;
     --shadow:0 6px 20px rgba(0,0,0,.4);
@@ -330,7 +332,7 @@
     display:flex;align-items:center;justify-content:center;gap:10px;
     transition:transform .16s cubic-bezier(.34,1.56,.64,1),box-shadow .16s ease;
   }
-  .btn-dark{background:var(--accent);color:#fff;margin-top:14px;
+  .btn-dark{background:var(--brand-ink,var(--accent));color:#fff;margin-top:14px;
     box-shadow:0 6px 16px rgba(30,140,99,.34),inset 0 1px 0 rgba(255,255,255,.25)}
   .btn-dark:disabled{opacity:.7}
   .btn:active:not(:disabled){transform:scale(.96)}
@@ -441,7 +443,7 @@
   .tabbtn:active{transform:translateY(0) scale(.85)}
   /* ACTIVE tab lifts + glows; inactive tabs recede (handled by base scale/opacity above) */
   .tabbtn.active{
-    color:var(--brand);opacity:1;
+    color:var(--brand-ink,var(--brand));opacity:1;
     transform:translateY(-5px) scale(1.06);
   }
   .tabbtn.active svg{filter:drop-shadow(0 4px 8px rgba(30,140,99,.4));stroke-width:2.1}
@@ -1111,7 +1113,7 @@
     transition:opacity .25s,transform .25s;
   }
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-  #toast.err{background:var(--bad)}
+  #toast.err{background:#C4491F}
   /* ---- 2026-07-19 additive: 44px tap-target floor (senior/accessibility). Same borders, colors and
      shapes — only the touch area grows via min sizes, so the look stays essentially identical. ---- */
   .pbtn{min-width:44px;min-height:44px}
