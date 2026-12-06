@@ -30,7 +30,8 @@
     --ink3:#585E4C;
     --line:#ECE4D4;
     --brand:#1E8C63;
-    --brand-ink:#17734F; /* 12-06: text and button surfaces, WCAG AA 5.8:1 with white; --brand stays for the ring */
+    --brand-ink:#17734F; /* 12-06: button surfaces, WCAG AA 5.8:1 with white; --brand stays for the ring */
+    --tab-ink:#17734F;
     --accent:var(--brand);
     --soft:#F4EFE6;
     --track:#ECE5D6;
@@ -59,7 +60,7 @@
     --ink3:#9AA39C;
     --line:#323A36;
     --brand:#6E8870;
-    --brand-ink:#6E8870;
+    --brand-ink:#5F7A62; /* 12-06: dark-theme button surface, white on it 4.7:1 (was 3.9:1) */
     --soft:#20251F;
     --track:#2C322E;
     --shadow:0 6px 20px rgba(0,0,0,.4);
@@ -443,7 +444,7 @@
   .tabbtn:active{transform:translateY(0) scale(.85)}
   /* ACTIVE tab lifts + glows; inactive tabs recede (handled by base scale/opacity above) */
   .tabbtn.active{
-    color:var(--brand-ink,var(--brand));opacity:1;
+    color:var(--tab-ink,var(--brand));opacity:1;
     transform:translateY(-5px) scale(1.06);
   }
   .tabbtn.active svg{filter:drop-shadow(0 4px 8px rgba(30,140,99,.4));stroke-width:2.1}
