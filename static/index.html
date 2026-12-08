@@ -7266,14 +7266,21 @@ var BRAND = {
   "QuikTrip":{c:"#D2232A",m:"QT"}, "Casey's General Store":{c:"#E03A3E",m:"CY"}, "7-Eleven":{c:"#EF6A00",m:"7E"},
   "Cumberland Farms":{c:"#007A3D",m:"CF"}, "Buc-ee's":{c:"#E4002B",m:"BU"}
 };
-/* Tile ink: white or near-black, whichever has more contrast on the brand colour (WCAG AA; 12-08 contrast walk found 8 brand tiles under 4.5:1). */
-function tileInk(hex){ var h=String(hex||"").replace("#",""); if(h.length!==6) return "#fff";
-  var L=[0,2,4].map(function(i){ var v=parseInt(h.substr(i,2),16)/255; return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4); });
-  var lum=0.2126*L[0]+0.7152*L[1]+0.0722*L[2]; var w=1.05/(lum+0.05), k=(lum+0.05)/(0.0116+0.05);
-  return k>w ? "#1A1A1A" : "#fff"; }
+/* Tile colours (12-08 contrast walk): ink = white or near-black, whichever has more contrast on the brand colour; if
+   neither reaches WCAG AA 4.5:1 the background is darkened in 3% steps until white does (shift is barely visible). */
+function _tileLum(h){ var L=[0,2,4].map(function(i){ var v=parseInt(h.substr(i,2),16)/255; return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4); });
+  return 0.2126*L[0]+0.7152*L[1]+0.0722*L[2]; }
+function tileColors(hex){ var h=String(hex||"").replace("#",""); if(!/^[0-9a-fA-F]{6}$/.test(h)) return {bg:hex, ink:"#fff"};
+  var lum=_tileLum(h), w=1.05/(lum+0.05), k=(lum+0.05)/0.0603;
+  if (k>=4.5 && k>w) return {bg:"#"+h, ink:"#1A1A1A"};
+  var f=1; while (w<4.5 && f>0.4){ f-=0.03; var d=[0,2,4].map(function(i){ var c=Math.round(parseInt(h.substr(i,2),16)*f).toString(16); return c.length<2?"0"+c:c; }).join("");
+    lum=_tileLum(d); w=1.05/(lum+0.05); if (w>=4.5) return {bg:"#"+d, ink:"#fff"}; }
+  return {bg:"#"+h, ink:"#fff"}; }
+function tileInk(hex){ return tileColors(hex).ink; }
+function tileBg(hex){ return tileColors(hex).bg; }
 function brandTile(chain, sm){
   var b = BRAND[chain] || {c:"#6B7280", m:(String(chain||"?").replace(/[^A-Za-z]/g,"").slice(0,1).toUpperCase() || "?")};
-  return '<div class="brand-tile' + (sm ? ' sm' : '') + '" style="background:' + b.c + ';color:' + tileInk(b.c) + '">' + esc(b.m) + '</div>';
+  return '<div class="brand-tile' + (sm ? ' sm' : '') + '" style="background:' + tileBg(b.c) + ';color:' + tileInk(b.c) + '">' + esc(b.m) + '</div>';
 }
 
 function renderEatLock(){
@@ -7509,9 +7516,9 @@ function storeTileHTML(name){
     return '<div class="brand-tile sm store-logo">' +
       '<img src="https://www.google.com/s2/favicons?domain=' + b.d + '&sz=128" alt="' + esc(name) + '" loading="lazy" ' +
       'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'">' +
-      '<span class="store-logo-fb" style="background:' + color + ';color:' + tileInk(color) + '">' + esc(mono) + '</span></div>';
+      '<span class="store-logo-fb" style="background:' + tileBg(color) + ';color:' + tileInk(color) + '">' + esc(mono) + '</span></div>';
   }
-  return '<div class="brand-tile sm" style="background:' + color + ';color:' + tileInk(color) + '">' + esc(mono) + '</div>';
+  return '<div class="brand-tile sm" style="background:' + tileBg(color) + ';color:' + tileInk(color) + '">' + esc(mono) + '</div>';
 }
 function prettyShop(s){ return ({supermarket:"Supermarket", convenience:"Convenience store", grocery:"Grocery", department_store:"Department store", wholesale:"Warehouse club", greengrocer:"Produce market"})[s] || "Store"; }
 function storeDirections(s){ return "https://www.google.com/maps/dir/?api=1&destination=" + (s.lat || 0) + "," + (s.lng || 0); }
