@@ -9,7 +9,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 BASE="https://snapcal-api-lgla.onrender.com"
-HOOK="https://api.render.com/deploy/srv-d8smnra8qa3s73bge1cg?key=K3WyaAzFmVg"
+# 2026-12-09: the hook URL carries a key; it lives in the git-ignored .secrets/ (this repo is PUBLIC)
+HOOK_FILE=".secrets/render_deploy_hook.txt"
+[[ -s "$HOOK_FILE" ]] || { echo "MISSING $HOOK_FILE (Render -> snapcal-api -> Settings -> Deploy Hook)"; exit 1; }
+HOOK="$(tr -d '\r\n' < "$HOOK_FILE")"
 
 if [[ "${1:-}" != "--skip-gate" ]]; then
   echo "== regression gate =="

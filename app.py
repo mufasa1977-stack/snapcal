@@ -4606,7 +4606,11 @@ def version():
     """Which build is live — so Tariq can confirm his phone loaded the latest (Render injects RENDER_GIT_COMMIT).
        app_mtime = mtime of the app.py THIS PROCESS loaded (zombie-process detection for the gate)."""
     return jsonify({"commit": (os.environ.get("RENDER_GIT_COMMIT") or "dev")[:7],
-                    "app_mtime": _APP_CODE_MTIME})
+                    "app_mtime": _APP_CODE_MTIME,
+                    # 2026-12-09: yes/no only (never the key) so billing readiness is checkable without a Render login
+                    "billing": {"server_key_set": RC_SECRET_KEY.startswith("sk_"),
+                                "entitlement": RC_ENTITLEMENT_ID,
+                                "closed_testing": CLOSED_TESTING}})
 
 
 def _notify_feedback_telegram(fb_id, category, text):
