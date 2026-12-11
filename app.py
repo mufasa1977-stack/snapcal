@@ -4676,6 +4676,42 @@ def feedback_admin():
         con.close()
 
 
+@app.get("/api/admin/stats")
+def admin_stats():
+    """Lane-number read for the daily run (2026-12-11): COUNTS ONLY, never a uid, name, meal or text.
+    Same gate as /api/feedback/admin (X-Admin-Key header == PUSH_RUN_SECRET); header only, never a query string.
+    Devices are counted from the usage table (one row per device per day per billed kind), which records
+    during closed testing too, so 'devices' = phones/browsers that scanned or chatted at least once."""
+    secret = os.environ.get("PUSH_RUN_SECRET", "").strip()
+    if not secret or request.headers.get("X-Admin-Key", "") != secret:
+        return jsonify({"error": "forbidden"}), 403
+    today = date.today()
+    d7 = (today - timedelta(days=6)).isoformat()
+    con = get_db()
+    try:
+        one = lambda q, a=(): (con.execute(q, a).fetchone() or [0])[0] or 0
+        out = {
+            "as_of_server_date": today.isoformat(),
+            "devices_ever": one("SELECT COUNT(DISTINCT uid) FROM usage"),
+            "devices_last_7d": one("SELECT COUNT(DISTINCT uid) FROM usage WHERE date >= ?", (d7,)),
+            "devices_today": one("SELECT COUNT(DISTINCT uid) FROM usage WHERE date = ?", (today.isoformat(),)),
+            "devices_returning_7d": one("SELECT COUNT(*) FROM (SELECT uid FROM usage WHERE date >= ? "
+                                        "GROUP BY uid HAVING COUNT(DISTINCT date) >= 2)", (d7,)),
+            "first_use_by_date": [dict(r) for r in con.execute(
+                "SELECT d AS date, COUNT(*) AS new_devices FROM (SELECT uid, MIN(date) AS d FROM usage GROUP BY uid) "
+                "GROUP BY d ORDER BY d DESC LIMIT 30").fetchall()],
+            "billed_calls_last_7d": {r["kind"]: r["n"] for r in con.execute(
+                "SELECT kind, SUM(count) AS n FROM usage WHERE date >= ? GROUP BY kind", (d7,)).fetchall()},
+            "feedback_total": one("SELECT COUNT(*) FROM feedback"),
+            "push_subscribers": one("SELECT COUNT(*) FROM push_subs"),
+            "closed_testing": bool(CLOSED_TESTING),
+            "paying_users": None,   # RevenueCat is the source of truth; None until the sk_ key is on Render
+        }
+        return jsonify(out)
+    finally:
+        con.close()
+
+
 @app.get("/privacy")
 def privacy_page():
     """Public privacy-policy URL (required by both stores + the Play Data Safety form)."""
