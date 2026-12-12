@@ -198,7 +198,11 @@ def _norm_chain(name: str) -> str | None:
 
 
 def _tokens(text: str) -> set[str]:
-    words = re.sub(r"[^a-z0-9 ]", " ", (text or "").lower()).split()
+    t = (text or "").lower()
+    # "6 oz" / "6-oz" / "6 ounce" -> "6oz", so a typed size matches the sized menu key (2026-12-12:
+    # "6 oz sirloin" used to drop the bare "6" and match nothing).
+    t = re.sub(r"(\d+)\s*[- ]?\s*(?:oz|ounces?)\b", r"\1oz", t)
+    words = re.sub(r"[^a-z0-9 ]", " ", t).split()
     return {w for w in words if w not in _STOP and len(w) > 1}
 
 
@@ -228,6 +232,18 @@ def lookup(chain: str, item_name: str, min_overlap: float = 0.6) -> dict | None:
         out = dict(data)
         out.update(source="OFFICIAL", chain=ck, item=canon, match_confidence=round(best_score, 2))
         return out
+    # Short-name rule (2026-12-12): a user types "steak salad" or "6 oz sirloin", fewer words than
+    # the menu's full name. Accept it only when EVERY typed word (2+ words) sits inside exactly ONE
+    # menu item at this chain. Ambiguous ("sirloin" alone: 6 oz or 8 oz?) stays None, so the app
+    # never shows a wrong OFFICIAL number.
+    if len(want) >= 2:
+        hits = [(c, d) for c, d in _MENU[ck].items() if want <= _tokens(c)]
+        if len(hits) == 1:
+            canon, data = hits[0]
+            out = dict(data)
+            out.update(source="OFFICIAL", chain=ck, item=canon,
+                       match_confidence=round(len(want) / len(_tokens(canon)), 2))
+            return out
     return None
 
 
@@ -258,6 +274,18 @@ if __name__ == "__main__":
     assert onion and onion["calories"] == 1620, onion
     # Item Outback doesn't sell -> None (never a wrong OFFICIAL; falls back to USDA/AI):
     assert lookup("Outback", "kangaroo burger") is None
+
+    # 2026-12-12 short names: the words a real user types.
+    s = lookup("Outback", "6 oz sirloin")
+    assert s and s["calories"] == 370 and s["protein_g"] == 46, s
+    assert lookup("Outback", "8 oz sirloin")["calories"] == 450
+    assert lookup("Outback", "6-oz filet mignon")["calories"] == 380   # filet != sirloin
+    assert lookup("Panera", "steak salad")["calories"] == 800
+    assert lookup("Outback", "grilled salmon")["calories"] == 550
+    assert lookup("Outback", "sirloin") is None          # 6 or 8 oz? ambiguous -> no OFFICIAL
+    assert lookup("Outback", "ribeye") is None           # single word, ambiguous size
+    assert lookup("Outback", "fried chicken") is None    # words not in one item
+    assert lookup("Outback", "aussie fries")["calories"] == 500   # exact beats cheese fries
 
     meal_cal = salad["calories"] + drink["calories"]
     print(f"OK  chains={covered_chains()}")
